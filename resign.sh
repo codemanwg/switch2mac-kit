@@ -17,7 +17,18 @@ IPA="$1"; OUT="$2"; P12="$3"; PW="$4"; PROFILE="$5"; UDID="${6:-}"
 [ -f "$P12" ]     || { echo "no such certificate: $P12"; exit 1; }
 [ -f "$PROFILE" ] || { echo "no such profile: $PROFILE"; exit 1; }
 
-WORK=$(mktemp -d /tmp/resign.XXXXXX)
+# Large IPAs need as much free space as the IPA itself: honour TMPDIR so the work
+# directory can live on another volume (mktemp would ignore TMPDIR with this template).
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/resign.XXXXXX")
+
+need_kb=$(du -k "$IPA" | cut -f1)
+avail_kb=$(df -k "$WORK" | awk 'NR==2 {print $4}')
+if [ -n "$avail_kb" ] && [ "$avail_kb" -lt $((need_kb * 12 / 10)) ]; then
+  echo "not enough free space to unpack $(basename "$IPA") there:" >&2
+  echo "  need ~$((need_kb / 1024 / 1024)) GB, have $((avail_kb / 1024 / 1024)) GB in $WORK" >&2
+  echo "  set TMPDIR to a roomier volume, e.g. TMPDIR=/Volumes/SSD/tmp $0 …" >&2
+  exit 1
+fi
 KC="$WORK/sign.keychain-db"
 trap 'security delete-keychain "$KC" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 

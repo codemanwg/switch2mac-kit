@@ -205,6 +205,7 @@ games/塞尔达-织梦岛/
 | 帧率上不去 | 游戏自己的逻辑帧率。织梦岛 / 卡比 60 fps；荒野之息在 iPhone Air 上卡 30（GPU 一帧 27 ms） |
 | 存档在哪 | app 的 `Documents/save`，删 app 就没了 |
 | 改了目录名后构建很慢 | 缓存绑定路径，`*_build` 作废 |
+| 签名时要拿 IPA 两倍空间 | 解包时要一份等大的临时空间。`/tmp` 在系统盘不够用时：`TMPDIR=/Volumes/你的盘/tmp ./resign.sh …` |
 
 ## 排错
 
