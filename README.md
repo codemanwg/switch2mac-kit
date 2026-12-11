@@ -89,7 +89,7 @@ keys/prod.keys
 
 | 方式 | 有效期 | 怎么来 |
 |---|---|---|
-| 免费 Apple ID | 7 天 | 走 Xcode 自动签名（**不是这套脚本的路径**） |
+| 免费 Apple ID | 7 天 | 不用准备证书，走 `s2m build <游戏> --free`（见下） |
 | 第三方托管证书 | 看证书，常见 1 年 | 跟签名服务商买，拿到 `.p12` + `.mobileprovision` |
 
 本脚本走第二条。把两个文件放进 `cert/`：
@@ -184,6 +184,13 @@ xcrun devicectl device process launch --device <UDID> <bundle id>
 | 构建过程 | `games/<游戏>/<TITLEID>_build/logs/`（每步一个文件 + `[RED]` 行） |
 | app 运行 | 手机上 app 容器里的 `Documents/log.txt` |
 
+## `--free` 模式的额外注意
+
+- 它会**修改 `src/` 之外的东西**：在 `<root>/` 下生成 `NxNative.xcworkspace`，产物在
+  `games/<游戏>/<TITLEID>_build/xcode-derived-data/`
+- 免费签名不需要 `cert/`，但**需要联网**和 Xcode 账号；离线环境请走证书路线
+- 每台新设备第一次都要在手机上点一次「信任」
+
 ## AI 自己写脚本时容易踩的两个坑
 
 1. **`.p12` 的加密格式**：macOS 的 `security import` 读不了 AES-256/SHA256 的 PKCS12，
@@ -216,6 +223,7 @@ cd ~/switch2mac
 | `s2m doctor` | 检查工具链、依赖、密钥、证书、设备 |
 | `s2m build <游戏>` | 构建 iPhone IPA |
 | `s2m build <游戏> --mac` | 构建 Mac app |
+| `s2m build <游戏> --free` | 用免费 Apple ID 签名（7 天，不需要 `cert/`） |
 | `s2m install <游戏>` | 签名 + 装到已连接的 iPhone |
 | `s2m run <游戏>` | 构建 + 签名 + 安装 + 启动 |
 | `s2m help` | 完整帮助（含示例和环境变量） |
@@ -253,6 +261,54 @@ cd ~/switch2mac
 不是 bundle id，所以各游戏保留自己的 id，互不覆盖。
 
 会失效的三种情况：描述文件到期、证书被苹果吊销（托管证书的固有风险）、删掉 app。
+
+## 免费 7 天签名（`--free`）
+
+一个证书文件都没有时的路子：让 Xcode 用你登录的 Apple ID 现场签。
+
+```bash
+./s2m build 1 --free
+```
+
+它做的事：
+
+```
+1. 从 Xcode 的 Accounts 读出团队 ID
+2. --prepare-xcode 生成工程（bundle id 自动取 com.<teamid>.<titleid>）
+3. xcodebuild -allowProvisioningUpdates
+   → 向 Apple 申请证书、登记这台设备、生成描述文件
+4. devicectl 装到手机并启动
+```
+
+**前提**（缺一个都会停在对应那步）：
+
+- `Xcode → Settings → Accounts` 里登录了 Apple ID
+- 手机连着、已解锁、已信任电脑
+- **能联网** —— 这条路要问 Apple 服务器要证书，离线签不了
+
+**限制**（免费开发者账号的规矩，不是工具的）：
+
+| 限制 | 数值 |
+|---|---|
+| 有效期 | **7 天**，续期就是重跑同一条命令 |
+| 同时安装 | 最多 **3 个**免费签名的 app |
+| App ID | 每周最多 **10 个** |
+| 设备 | 每台都要单独登记（Xcode 自动做） |
+
+**和证书路线的区别**：
+
+| | `--free` | `cert/` 里的证书 |
+|---|---|---|
+| 准备文件 | 不用 | p12 + mobileprovision |
+| 联网 | 要 | 不要 |
+| 有效期 | 7 天 | 看证书（常见 1 年） |
+| 多个游戏共存 | 受配额限制 | 不限 |
+| 安装装置 | 描述文件跟着账号 | 描述文件跟着证书 |
+
+**什么时候用哪条**：
+
+- 只是想试一下某个游戏能不能跑 → `--free`，省事
+- 长期玩、装好几个游戏 → 买证书，走默认路线
 
 ## 证书密码是怎么找的
 
@@ -314,6 +370,8 @@ cd ~/switch2mac
 | 装不上 | 手机没解锁、没信任电脑、描述文件不含本机 UDID |
 | 装好闪退 | 证书没在手机上信任；或描述文件缺 `increased-memory-limit` |
 | 进游戏后退回桌面 | 看 app 的 `Documents/log.txt`，最后几行说明原因 |
+| `--free` 报「Xcode 里没有登录 Apple ID」 | Xcode → Settings → Accounts 里加一个 Apple ID |
+| `--free` 报「找不到 scheme」 | `NxNative.xcworkspace` 没生成，看 prepare-xcode 那步的输出 |
 
 `*_build/logs/` 里有每一步的完整日志；`[RED]` 开头的行是宿主没实现的东西。
 

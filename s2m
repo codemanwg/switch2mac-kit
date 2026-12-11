@@ -6,6 +6,7 @@
 #   s2m list                     list the games in ./games
 #   s2m doctor                   check the tools, the keys, the certificate, the phone
 #   s2m build <game> [--mac]     build only (default: iPhone IPA)
+#   s2m build <game> --free      build with a free Apple ID (7 days, no cert/ needed)
 #   s2m install <game>           sign and install the IPA built for <game>
 #   s2m run <game>               build for iPhone, sign, install, launch
 #
@@ -34,9 +35,11 @@ s2m — 把 games/ 里的 Switch 游戏构建成 Mac app 或 iPhone IPA，并可
   s2m                        交互菜单（选游戏 → 选做什么）
   s2m list                   列出 games/ 里的游戏，以及已构建的包
   s2m doctor                 检查工具链、Python 依赖、密钥、证书、设备
-  s2m build <游戏>            构建 iPhone IPA
+  s2m build <游戏>            构建 iPhone IPA（需要 cert/ 里的证书）
   s2m build <游戏> --mac      构建 Mac app
+  s2m build <游戏> --free     免费 Apple ID 签名（7 天，不需要 cert/）
   s2m install <游戏>          签名并安装已构建的 IPA
+  s2m install <游戏> --free   免费签名 + 构建 + 安装（同 build --free）
   s2m run <游戏>              构建 + 签名 + 安装 + 启动
   s2m help                   这份帮助
 
@@ -45,6 +48,7 @@ s2m — 把 games/ 里的 Switch 游戏构建成 Mac app 或 iPhone IPA，并可
 示例
   ./s2m run 卡比-新星同盟     全流程，最后装到手机并启动
   ./s2m build 2 --mac        构建编号 2 那款游戏的 Mac 版
+  ./s2m build 1 --free       没有证书时：用 Apple ID 免费签，7 天有效
   ./s2m doctor               装不上、构建报错时先跑这个
 
 环境变量
@@ -126,6 +130,17 @@ profiles() { ls "$CERT"/*.mobileprovision 2>/dev/null | head -1; }
 
 # ---- checks ----------------------------------------------------------------
 
+# 免费 Apple ID 账号：Xcode 的 Accounts 里登录后，团队 ID 记在这里
+free_team() {
+  defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 2>/dev/null |
+    grep -oE 'teamID = [A-Z0-9]+' | head -1 | awk '{print $3}'
+}
+
+# 从游戏包文件名里取 title ID（如 [01006bb00c6f0000]）
+title_of() {
+  ls "$1" 2>/dev/null | grep -oiE '[0-9a-f]{16}' | head -1 | tr 'A-Z' 'a-z'
+}
+
 need_keys() {
   [ -f "$KEYS/prod.keys" ] || { err "缺少 $KEYS/prod.keys"; return 1; }
 }
@@ -196,6 +211,48 @@ build_game() {  # <game dir> <mac|ios>
   ( cd "$SRC" && python3 -u scripts/build_ipa_from_nsp.py "${args[@]}" )
 }
 
+# 免费 Apple ID 路线：Xcode 现场申请证书和描述文件，不用 cert/ 里的任何东西。
+# 代价是 7 天有效期，以及免费账号的配额（同时 3 个 app、每周 10 个 App ID）。
+free_build() {  # <game dir> <udid>
+  need_src || return 1
+  need_keys || return 1
+  local gdir="$1" udid="$2" name title team bundle scheme app
+  name="$(basename "$gdir")"
+  title="$(title_of "$gdir")"
+  [ -n "$title" ] || { err "游戏文件名里找不到 title ID（形如 [01006bb00c6f0000]）"; return 1; }
+  team="$(free_team)"
+  [ -n "$team" ] || { err "Xcode 里没有登录 Apple ID：打开 Xcode → Settings → Accounts"; return 1; }
+  bundle="com.$(printf '%s' "$team" | tr 'A-Z' 'a-z').$title"
+
+  bold "▶ 免费签名：$name"
+  dim "  team $team · bundle id $bundle · 7 天后失效"
+  dim "  （首次会请求 Apple 服务器，需要联网）"
+  ( cd "$SRC" && python3 -u scripts/build_ipa_from_nsp.py "../games/$name" -k ../keys/prod.keys \
+      --prepare-xcode --bundle-id "$bundle" --team-id "$team" ) || return 1
+
+  scheme="$(xcodebuild -workspace "$ROOT/NxNative.xcworkspace" -list 2>/dev/null |
+            sed -n '/Schemes:/,$p' | grep -i "$title" | head -1 | sed 's/^[[:space:]]*//')"
+  [ -n "$scheme" ] || { err "nxNative.xcworkspace 里找不到 $title 的 scheme"; return 1; }
+
+  bold "▶ xcodebuild（自动申请证书、登记设备）"
+  xcodebuild -workspace "$ROOT/NxNative.xcworkspace" -scheme "$scheme" -configuration Release \
+    -destination "id=$udid" -allowProvisioningUpdates build || return 1
+
+  app="$(ls -td "$gdir"/*_build/xcode-derived-data/Build/Products/Release-iphoneos/*.app 2>/dev/null | head -1)"
+  [ -n "$app" ] || { err "找不到构建产物（期望在 *_build/xcode-derived-data/…/Release-iphoneos/）"; return 1; }
+
+  bold "▶ 安装"
+  xcrun devicectl device install app --device "$udid" "$app" || return 1
+  local bid
+  bid="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
+  if [ -n "$bid" ] && xcrun devicectl device process launch --device "$udid" "$bid" >/dev/null 2>&1; then
+    ok "已在手机上启动"
+  else
+    dim "  装好了，在手机上点图标启动"
+  fi
+  dim "  免费签名 7 天后失效；续期就是重跑这条命令"
+}
+
 pick_device() {
   local list=() i=0 udid name state
   while IFS=$'\t' read -r udid name state; do
@@ -262,7 +319,7 @@ menu() {
     err "没有这个编号"
   done
   local name; name="$(basename "$d")"
-  printf '\n  1) 构建 Mac app\n  2) 构建 iPhone IPA\n  3) iPhone：构建 + 签名 + 安装\n  4) 只安装已构建的 IPA\n'
+  printf '\n  1) 构建 Mac app\n  2) 构建 iPhone IPA（证书）\n  3) iPhone：构建 + 签名 + 安装（证书）\n  4) 只安装已构建的 IPA\n  5) iPhone：免费 Apple ID 签名（7 天，无证书）\n'
   local p; read -r -p "选择 [2]: " p; p="${p:-2}"
   case "$p" in
     1) build_game "$d" mac && ok "完成：$(newest_app "$d")" ;;
@@ -271,6 +328,8 @@ menu() {
        local udid; bold "选择目标设备"; udid="$(pick_device)" || exit 1
        sign_install "$d" "$udid" && launch_game "$d" "$udid" ;;
     4) sign_install "$d" ;;
+    5) local u5; bold "选择目标设备"; u5="$(pick_device)" || exit 1
+       free_build "$d" "$u5" ;;
     *) err "无效选项"; exit 1 ;;
   esac
 }
@@ -282,20 +341,33 @@ case "${1:-}" in
   list|ls)            cmd_list ;;
   doctor|check)       cmd_doctor ;;
   build)
-    [ $# -ge 2 ] || { err "用法: s2m build <game> [--mac]"; exit 1; }
+    [ $# -ge 2 ] || { err "用法: s2m build <game> [--mac|--free]"; exit 1; }
     gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
-    plat=ios; [ "${3:-}" = "--mac" ] && plat=mac
-    build_game "$gd" "$plat" ;;
+    case "${3:-}" in
+      --free) bold "选择目标设备"; udid="$(pick_device)" || exit 1; free_build "$gd" "$udid" ;;
+      --mac)  build_game "$gd" mac ;;
+      *)      build_game "$gd" ios ;;
+    esac ;;
   install)
-    [ $# -ge 2 ] || { err "用法: s2m install <game>"; exit 1; }
+    [ $# -ge 2 ] || { err "用法: s2m install <game> [--free]"; exit 1; }
     gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
-    sign_install "$gd" ;;
+    if [ "${3:-}" = "--free" ]; then
+      bold "选择目标设备"; udid="$(pick_device)" || exit 1
+      free_build "$gd" "$udid"
+    else
+      sign_install "$gd"
+    fi ;;
   run)
-    [ $# -ge 2 ] || { err "用法: s2m run <game>"; exit 1; }
+    [ $# -ge 2 ] || { err "用法: s2m run <game> [--free]"; exit 1; }
     gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
-    build_game "$gd" ios || exit 1
-    bold "选择目标设备"; udid="$(pick_device)" || exit 1
-    sign_install "$gd" "$udid" && launch_game "$gd" "$udid" ;;
+    if [ "${3:-}" = "--free" ]; then
+      bold "选择目标设备"; udid="$(pick_device)" || exit 1
+      free_build "$gd" "$udid"
+    else
+      build_game "$gd" ios || exit 1
+      bold "选择目标设备"; udid="$(pick_device)" || exit 1
+      sign_install "$gd" "$udid" && launch_game "$gd" "$udid"
+    fi ;;
   -h|--help|help) usage ;;
   *) err "未知命令: $1"; usage; exit 1 ;;
 esac
