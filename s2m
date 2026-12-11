@@ -1,0 +1,301 @@
+#!/bin/bash
+# s2m — build a Switch game from ./games into a Mac app or an iPhone IPA,
+# optionally signing and installing it on a connected iPhone.
+#
+#   s2m                          menu: pick a game, then what to do
+#   s2m list                     list the games in ./games
+#   s2m doctor                   check the tools, the keys, the certificate, the phone
+#   s2m build <game> [--mac]     build only (default: iPhone IPA)
+#   s2m install <game>           sign and install the IPA built for <game>
+#   s2m run <game>               build for iPhone, sign, install, launch
+#
+# Layout it expects (setup.sh makes it):
+#   <root>/games/<game>/   the game's .nsp/.xci/.nsz files
+#   <root>/keys/prod.keys
+#   <root>/cert/*.p12  <root>/cert/*.mobileprovision
+#   <root>/src/            the nxnative checkout
+#   <root>/resign.sh
+set -uo pipefail
+
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="${S2M_ROOT:-$SELF}"
+GAMES="$ROOT/games"; KEYS="$ROOT/keys"; CERT="$ROOT/cert"; SRC="$ROOT/src"
+
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+dim()  { printf '\033[2m%s\033[0m\n' "$*"; }
+err()  { printf '\033[31m%s\033[0m\n' "$*" >&2; }
+ok()   { printf '\033[32m%s\033[0m\n' "$*"; }
+
+usage() {
+  cat <<'HELP'
+s2m — 把 games/ 里的 Switch 游戏构建成 Mac app 或 iPhone IPA，并可选签名安装。
+
+用法
+  s2m                        交互菜单（选游戏 → 选做什么）
+  s2m list                   列出 games/ 里的游戏，以及已构建的包
+  s2m doctor                 检查工具链、Python 依赖、密钥、证书、设备
+  s2m build <游戏>            构建 iPhone IPA
+  s2m build <游戏> --mac      构建 Mac app
+  s2m install <游戏>          签名并安装已构建的 IPA
+  s2m run <游戏>              构建 + 签名 + 安装 + 启动
+  s2m help                   这份帮助
+
+<游戏> 可以写目录名，也可以写 `s2m list` 里的编号。
+
+示例
+  ./s2m run 卡比-新星同盟     全流程，最后装到手机并启动
+  ./s2m build 2 --mac        构建编号 2 那款游戏的 Mac 版
+  ./s2m doctor               装不上、构建报错时先跑这个
+
+环境变量
+  S2M_ROOT             工程根目录（默认：脚本所在目录）
+  S2M_CERT_PASSWORD    证书密码。不设时依次尝试：钥匙串 → 文件名（…password_1.p12 → 1）
+                       → cert/ 里的说明文件 → 交互输入（不回显，可记住到钥匙串）
+
+目录布局（setup.sh 会建好）
+  <root>/games/<游戏>/  .nsp / .xci / .nsz，更新和 DLC 一起放
+  <root>/keys/          prod.keys
+  <root>/cert/          *.p12 和 *.mobileprovision
+  <root>/src/           nxnative 源码
+  <root>/resign.sh      签名脚本（s2m 调用它）
+
+首次构建 15–60 分钟（看游戏大小和 shader 数量）；同一份输入再构建会复用缓存。
+构建产物（.ipa 或 .app）落在游戏自己的目录里。
+HELP
+}
+# ---- discovery -------------------------------------------------------------
+
+game_dirs() {
+  [ -d "$GAMES" ] || return 0
+  find "$GAMES" -mindepth 1 -maxdepth 1 -type d \
+    ! -name '.*' ! -name '*_build' ! -name '*_survey' -print | sort
+}
+
+game_path() {  # <name or number from list>
+  local want="$1" n=0 d
+  while IFS= read -r d; do
+    n=$((n + 1))
+    [ "$n" = "$want" ] && { printf '%s\n' "$d"; return 0; }
+  done < <(game_dirs)
+  [ -d "$GAMES/$want" ] && { printf '%s\n' "$GAMES/$want"; return 0; }
+  return 1
+}
+
+pkg_count() { find "$1" -maxdepth 1 -type f \( -name '*.nsp' -o -name '*.xci' -o -name '*.nsz' -o -name '*.xcz' \) 2>/dev/null | wc -l | tr -d ' '; }
+
+newest_ipa() {  # <game dir>
+  ls -t "$1"/*.ipa 2>/dev/null | head -1
+}
+newest_app() {  # <game dir>
+  ls -td "$1"/*.app 2>/dev/null | head -1
+}
+
+devices() {  # prints "<udid>\t<name>\t<state>"
+  xcrun devicectl list devices 2>/dev/null |
+    awk 'NR>2 && $2 ~ /^[0-9A-Fa-f][0-9A-Fa-f-]+$/ {print $2"\t"$1"\t"$4}'
+}
+
+certs() { ls "$CERT"/*.p12 2>/dev/null | head -1; }
+
+# 卖家的封装习惯：certificate_password_1.p12 里的密码就是 1。猜出来的值先用
+# openssl 验证一次，能开才用，开不了照样问人。
+password_hint() {  # <p12> -> 候选密码或空
+  local base; base="$(basename "$1")"
+  if [[ "$base" =~ [Pp]assword[_-]?([^.]*)\.p12$ ]]; then printf '%s\n' "${BASH_REMATCH[1]}"; fi
+}
+password_works() {  # <p12> <pw>
+  openssl pkcs12 -in "$1" -passin "pass:$2" -legacy -noout 2>/dev/null
+}
+
+# 记住的密码放 macOS 钥匙串（明文文件绝不落地）：一条 entry 对应一个 p12 路径
+KC_SERVICE="s2m-cert"
+keychain_get() { security find-generic-password -s "$KC_SERVICE" -a "$1" -w 2>/dev/null; }
+keychain_set() { security add-generic-password -U -s "$KC_SERVICE" -a "$1" -w "$2" >/dev/null 2>&1; }
+
+# 卖家有时把密码写在与 p12 同目录的说明文件里
+text_hint() {
+  local f
+  for f in "$CERT"/*.txt "$CERT"/*.md "$CERT"/*.rtf; do
+    [ -f "$f" ] || continue
+    grep -iE '^(password|passphrase|密码)[[:space:]]*[:：=]' "$f" 2>/dev/null |
+      head -1 | sed -E 's/^[^:：=]*[:：=][[:space:]]*//; s/[[:space:]]*$//'
+    return 0
+  done
+}
+profiles() { ls "$CERT"/*.mobileprovision 2>/dev/null | head -1; }
+
+# ---- checks ----------------------------------------------------------------
+
+need_keys() {
+  [ -f "$KEYS/prod.keys" ] || { err "缺少 $KEYS/prod.keys"; return 1; }
+}
+need_cert() {
+  [ -n "$(certs)" ] || { err "缺少 $CERT/*.p12"; return 1; }
+  [ -n "$(profiles)" ] || { err "缺少 $CERT/*.mobileprovision"; return 1; }
+}
+need_src() {
+  [ -f "$SRC/scripts/build_ipa_from_nsp.py" ] || { err "缺少 $SRC（先跑 ./setup.sh）"; return 1; }
+}
+
+# ---- actions ---------------------------------------------------------------
+
+cmd_list() {
+  local d n=0
+  if [ -z "$(game_dirs)" ]; then
+    dim "  $GAMES 里还没有游戏。把 .nsp/.xci/.nsz 放进一个子文件夹，例如 games/我的游戏/"
+    return 0
+  fi
+  bold "可用游戏"
+  while IFS= read -r d; do
+    n=$((n + 1))
+    local ipa; ipa="$(newest_ipa "$d")"
+    printf '  %2d) %-28s %s 个包' "$n" "$(basename "$d")" "$(pkg_count "$d")"
+    [ -n "$ipa" ] && printf '  ·  已构建 %s' "$(basename "$ipa")"
+    printf '\n'
+  done < <(game_dirs)
+}
+
+cmd_doctor() {
+  local bad=0
+  bold "工具链"
+  for t in xcodebuild xcrun make zstd glslangValidator python3; do
+    if command -v "$t" >/dev/null 2>&1; then printf '  ✅ %s\n' "$t"; else printf '  ❌ %s\n' "$t"; bad=1; fi
+  done
+  if xcrun -sdk macosx metal --version >/dev/null 2>&1; then ok "  ✅ Metal 编译器"; else err "  ❌ Metal 编译器（xcodebuild -downloadComponent MetalToolchain）"; bad=1; fi
+  python3 - <<'PY' || bad=1
+import importlib.util, sys
+def has(m):
+    try: return importlib.util.find_spec(m) is not None
+    except (ImportError, ModuleNotFoundError, ValueError): return False
+missing = [m for m in ("lz4.block", "capstone", "fontTools", "zbic") if not has(m)]
+if not (has("compression.zstd") or has("backports.zstd")): missing.append("backports.zstd")
+print("  ✅ Python 依赖" if not missing else "  ❌ 缺 Python 模块: " + ", ".join(missing))
+sys.exit(1 if missing else 0)
+PY
+  bold "文件"
+  [ -f "$KEYS/prod.keys" ] && ok "  ✅ keys/prod.keys" || { err "  ❌ keys/prod.keys"; bad=1; }
+  [ -n "$(certs)" ] && ok "  ✅ 证书 $(basename "$(certs)")" || { err "  ❌ cert/*.p12"; bad=1; }
+  [ -n "$(profiles)" ] && ok "  ✅ 描述文件 $(basename "$(profiles)")" || { err "  ❌ cert/*.mobileprovision"; bad=1; }
+  [ -f "$SRC/scripts/build_ipa_from_nsp.py" ] && ok "  ✅ src/（nxnative）" || { err "  ❌ src/（先跑 ./setup.sh）"; bad=1; }
+  bold "设备"
+  local n=0 udid name state
+  while IFS=$'\t' read -r udid name state; do n=$((n + 1)); printf '  %-14s %s  (%s)\n' "$name" "$udid" "$state"; done < <(devices)
+  [ "$n" = 0 ] && dim "  （没有已连接的 iPhone，装包时再插）"
+  return $bad
+}
+
+build_game() {  # <game dir> <mac|ios>
+  local gdir="$1" plat="$2"
+  need_src || return 1
+  need_keys || return 1
+  local name; name="$(basename "$gdir")"
+  local args=(../games/"$name" -k ../keys/prod.keys)
+  [ "$plat" = mac ] && args+=(--platform mac-app)
+  bold "▶ 构建 $name → $([ "$plat" = mac ] && echo 'Mac app' || echo 'iPhone IPA')"
+  dim "  （首次 15–60 分钟；同一份文件再次构建会复用缓存）"
+  ( cd "$SRC" && python3 -u scripts/build_ipa_from_nsp.py "${args[@]}" )
+}
+
+pick_device() {
+  local list=() i=0 udid name state
+  while IFS=$'\t' read -r udid name state; do
+    i=$((i + 1)); list+=("$udid")
+    printf '  %2d) %-14s %s  (%s)\n' "$i" "$name" "$udid" "$state"
+  done < <(devices)
+  [ "$i" = 0 ] && { err "没有已连接的 iPhone（数据线连上、解锁）"; return 1; }
+  [ "$i" = 1 ] && { printf '%s\n' "${list[0]}"; return 0; }
+  local pick; read -r -p "选设备 [1]: " pick; pick="${pick:-1}"
+  printf '%s\n' "${list[$((pick - 1))]}"
+}
+
+sign_install() {  # <game dir> [udid]
+  local gdir="$1" udid="${2:-}"
+  need_cert || return 1
+  local ipa; ipa="$(newest_ipa "$gdir")"
+  [ -n "$ipa" ] || { err "这个游戏还没有 IPA，先跑：s2m build \"$(basename "$gdir")\""; return 1; }
+  if [ -z "$udid" ]; then
+    bold "选择目标设备"; udid="$(pick_device)" || return 1
+  fi
+  local p12; p12="$(certs)"
+  local pw="${S2M_CERT_PASSWORD:-}" cand
+  [ -z "$pw" ] && pw="$(keychain_get "$p12")"
+  if [ -n "$pw" ]; then
+    password_works "$p12" "$pw" || { dim "  记住的密码已失效（p12 换过？），重新询问"; pw=""; }
+  fi
+  if [ -z "$pw" ]; then
+    for cand in "$(password_hint "$p12")" "$(text_hint)"; do
+      [ -n "$cand" ] || continue
+      if password_works "$p12" "$cand"; then pw="$cand"; dim "  证书密码自动识别：$cand"; break; fi
+    done
+  fi
+  if [ -z "$pw" ]; then
+    read -r -s -p "证书密码: " pw; echo
+    password_works "$p12" "$pw" || { err "这个密码打不开 $(basename "$p12")"; return 1; }
+    read -r -p "记住到钥匙串，以后不再问？[Y/n] " keep
+    case "${keep:-Y}" in [Yy]*) keychain_set "$p12" "$pw" && ok "  已存入钥匙串（$KC_SERVICE）" ;; esac
+  fi
+  bold "▶ 签名并安装 $(basename "$ipa")"
+  "$ROOT/resign.sh" "$ipa" - "$(certs)" "$pw" "$(profiles)" "$udid"
+}
+
+launch_game() {  # <game dir> <udid>
+  local ipa bid
+  ipa="$(newest_ipa "$1")"
+  bid="$(unzip -p "$ipa" "Payload/*/Info.plist" 2>/dev/null |
+         python3 -c 'import plistlib,sys; print(plistlib.loads(sys.stdin.buffer.read()).get("CFBundleIdentifier",""))' 2>/dev/null)"
+  if [ -n "$bid" ] && xcrun devicectl device process launch --device "$2" "$bid" >/dev/null 2>&1; then
+    ok "已在手机上启动"
+  else
+    dim "  装好了，在手机上点图标启动"
+  fi
+}
+
+# ---- menu ------------------------------------------------------------------
+
+menu() {
+  cmd_list
+  local d n
+  while :; do
+    read -r -p $'\n选择游戏编号（回车退出）: ' n
+    [ -z "$n" ] && exit 0
+    d="$(game_path "$n")" && break
+    err "没有这个编号"
+  done
+  local name; name="$(basename "$d")"
+  printf '\n  1) 构建 Mac app\n  2) 构建 iPhone IPA\n  3) iPhone：构建 + 签名 + 安装\n  4) 只安装已构建的 IPA\n'
+  local p; read -r -p "选择 [2]: " p; p="${p:-2}"
+  case "$p" in
+    1) build_game "$d" mac && ok "完成：$(newest_app "$d")" ;;
+    2) build_game "$d" ios && ok "完成：$(newest_ipa "$d")" ;;
+    3) build_game "$d" ios || exit 1
+       local udid; bold "选择目标设备"; udid="$(pick_device)" || exit 1
+       sign_install "$d" "$udid" && launch_game "$d" "$udid" ;;
+    4) sign_install "$d" ;;
+    *) err "无效选项"; exit 1 ;;
+  esac
+}
+
+# ---- entry -----------------------------------------------------------------
+
+case "${1:-}" in
+  ""|menu)            menu ;;
+  list|ls)            cmd_list ;;
+  doctor|check)       cmd_doctor ;;
+  build)
+    [ $# -ge 2 ] || { err "用法: s2m build <game> [--mac]"; exit 1; }
+    gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
+    plat=ios; [ "${3:-}" = "--mac" ] && plat=mac
+    build_game "$gd" "$plat" ;;
+  install)
+    [ $# -ge 2 ] || { err "用法: s2m install <game>"; exit 1; }
+    gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
+    sign_install "$gd" ;;
+  run)
+    [ $# -ge 2 ] || { err "用法: s2m run <game>"; exit 1; }
+    gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
+    build_game "$gd" ios || exit 1
+    bold "选择目标设备"; udid="$(pick_device)" || exit 1
+    sign_install "$gd" "$udid" && launch_game "$gd" "$udid" ;;
+  -h|--help|help) usage ;;
+  *) err "未知命令: $1"; usage; exit 1 ;;
+esac

@@ -1,0 +1,334 @@
+diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
+index fb57af7..f5938fd 100644
+--- a/dm/games/settings.tsv
++++ b/dm/games/settings.tsv
+@@ -17,46 +17,46 @@
+ #   label, note  the setting's name and the line under it (may be empty; only for a setting with a cost: latency, memory, heat)
+ #   meta      optional, key=value pairs separated by ; (settings.py META lists the keys; docs/frontends.md, The settings list, describes them):
+ #             level=basic  a setting a front end shows first;  needs=<VAR>=<value>  a sub-setting, drawn only while the row that sets <VAR> has that value
+-DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120 fps?DM_GAME_FPS_MAX==120	DM_GAME_FPS_TARGET	DM_GAME_FPS_TARGET!=0	Game	Frame rate		level=basic
+-DM_VARIABLE_STEP	toggle	-	0	fixups:FRAME_STEP_VARIABLE	Game	Variable frame rate	Advances the game by the time each frame took. Heavy scenes can run between 30 and 60 fps.	needs=DM_FPS_TARGET=60
+-DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	Frame generation	Shows 60 frames a second while the game draws 30 by synthesizing a frame between each two presents. Less work and heat than 60 fps, with more input delay than real 60; fast motion can smear.	needs=DM_FPS_TARGET=30
+-DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resolution	Lets the game lower its resolution under load. Turn off to keep full resolution for the selected console mode.
+-DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
+-DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
+-DM_DISPLAY_RES	choice	auto=Automatic,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV resolution	Higher renders more pixels: slower and warmer.	needs=DM_OPMODE=1
+-DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Game	Upscaling	Uses more GPU time and can increase heat.
+-DM_UPSCALER	choice	game=Game's own,metalfx=MetalFX	game	DM_GAME_UPSCALER_N!=0	Game	Game's upscaler
+-DM_HDR	choice	0=Off,1=BT.2446,2=Game's HDR?vi-hdr	0	always	Game	HDR	Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.
+-DM_NVN_ANISO	choice	0=Game default,2=2x,4=4x,8=8x,16=16x	0	platform:mac&gfxapi:nvn	Game	Texture filtering	Sharper ground and walls seen at an angle. 16x costs little on a Mac.
+-DM_LANG	choice	languages	build:DM_LANG	languages>1	Game	Game language		level=basic
+-DM_FULLSCREEN	choice	0=Window,1=Fullscreen	0	platform:mac	Game	Display mode		level=basic
+-DM_PAUSE_ON_FOCUS_LOSS	toggle	-	0	platform:mac	Game	Pause when the game window loses focus	Suspends the game, graphics, and audio until its window is active again.
+-DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	Custom viewport	Sizes and moves the landscape picture while keeping its shape and the touch controls in place.
+-DM_VIEWPORT_SCALE	range	0.60:1.00:0.05	1.00	platform:ios	Game	Picture size	Relative to Fit, in landscape.	needs=DM_VIEWPORT_CUSTOM=1
+-DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	Horizontal position	Negative moves left; positive moves right.	needs=DM_VIEWPORT_CUSTOM=1
+-DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	Vertical position	Negative moves up; positive moves down.	needs=DM_VIEWPORT_CUSTOM=1
+-DM_ROTATION	choice	auto=Automatic,landscape=Landscape,portrait=Portrait	auto	platform:ios	Game	Rotation
+-DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	Frame-rate counter
+-DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	Touch feedback
+-DM_MENU_BUTTON	choice	dim=Dimmed,fade=Auto-hide,off=Off	dim	platform:ios	Controls	Menu button
+-DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
+-DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
+-DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
+-DM_PAD_PRESS_TO_JOIN	toggle	-	0	always	Controls	Press a button to join
+-DM_PAD_LETTERS	toggle	-	0	always	Controls	Buttons by letter
+-DM_KBD_PLAYER	choice	default=Shared,separate=Separate,each=Per keyboard	default	platform:mac	Controls	Keyboard mode	Shared: All keyboards and the first controller play as one player. Separate: All keyboards share one separate player, joining on their first mapped key press. Per keyboard: Each physical keyboard joins as its own player on its first mapped key press. Combine with Press a button to join to choose player order across keyboards and controllers. Per keyboard requires macOS Input Monitoring (applied after restarting the app; uses Separate until granted).
+-DM_PAD_BACKGROUND	toggle	-	0	platform:mac	Controls	Controllers in the background	Controllers keep playing the game while another window is in front. The keyboard and the mouse still stop.
+-DM_STICK_DEADZONE_L	choice	default=Default,0=Off,5=5%,10=10%,15=15%,20=20%,25=25%,30=30%,40=40%,50=50%	default	always	Controls	Left stick dead zone
+-DM_STICK_DEADZONE_R	choice	default=Default,0=Off,5=5%,10=10%,15=15%,20=20%,25=25%,30=30%,40=40%,50=50%	default	always	Controls	Right stick dead zone
+-DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it (on iPhone and iPad, after each start). The system asks once for Bluetooth access.
+-DM_NETWORK	toggle	lan/off	0	always	Controls	LAN play	Finds other players on the same Wi-Fi. For Ethernet, enter peer addresses. The system asks for local network access when this is turned on. If a player does not appear, add their address.	level=basic
+-DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
+-DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
+-DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,1.6=MacBook (16:10)?platform:mac,1.43=iPhone Duo screen (1.43:1),0=16:9 (Switch)	auto|0	fixups:SCREEN_ASPECT	Game	Picture shape	Taller shapes render more pixels and can increase GPU time and heat.
+-DM_PRESENT_SNAP	toggle	-	DM_GAME_PRESENT_SNAP	gfxapi:nvn	Performance	Frame buffering	Up to one frame more display latency.
+-DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.
+-DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	Pipeline prebuild	The first start waits a few minutes for it, once.	needs=DM_PSO_MTL4=1
+-DM_PSO_WARM_MAX	choice	0=No limit,3000=3000,6000=6000,12000=12000,20000=20000,30000=30000	0	gfxapi:nvn	Performance	Startup shader limit	Caps how many shaders prepare before the first frame (your device's list warms first and memory limits still stop prewarm early even with No limit). Lower values save startup time and memory, with more shader compilation during play.
+-DM_NVN_ENC_THREAD	toggle	-	1	gfxapi:nvn	Performance	Encode thread
+-DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	Hold frames when late
+-DM_METAL_HUD	toggle	-	0	always	Performance	Performance HUD
++DM_FPS_TARGET	choice	30=30 fps,40=40 fps?fixups:FRAME_STEP_120,60=60 fps,120=120 fps?DM_GAME_FPS_MAX==120	DM_GAME_FPS_TARGET	DM_GAME_FPS_TARGET!=0	Game	帧率		level=basic
++DM_VARIABLE_STEP	toggle	-	0	fixups:FRAME_STEP_VARIABLE	Game	可变帧率	按每帧实际耗时推进游戏。重负载场景会在 30 到 60 帧之间浮动。	needs=DM_FPS_TARGET=60
++DM_FRAMEGEN	toggle	-	0	gfxapi:nvn	Game	帧生成	游戏只画 30 帧，主机在每两帧之间合成一帧，屏幕上显示 60 帧。比真 60 帧省电省热，但输入延迟更高，快速运动可能拖影。	needs=DM_FPS_TARGET=30
++DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	动态分辨率	允许游戏在负载高时降低分辨率。关闭则按所选主机模式保持满分辨率。
++DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	渲染分辨率		level=basic
++DM_OPMODE	choice	1=底座模式,0=掌机模式	DM_GAME_OPMODE	always	Game	主机模式		level=basic
++DM_DISPLAY_RES	choice	auto=自动,720=720p,1080=1080p,1440=1440p,2160=4K	auto	vi-res	Game	TV 分辨率	数值越高质量越细腻：更慢、更热。	needs=DM_OPMODE=1
++DM_PRESENT_UPSCALE	choice	off=标准,metalfx=MetalFX	off	always	Game	超分辨率	占用更多 GPU 时间，可能更热。
++DM_UPSCALER	choice	game=游戏自带,metalfx=MetalFX	game	DM_GAME_UPSCALER_N!=0	Game	游戏自带超分
++DM_HDR	choice	0=关闭,1=BT.2446,2=Game's HDR?vi-hdr	0	always	Game	HDR	在 HDR（EDR）屏幕上画面更亮。屏幕越亮越费电。
++DM_NVN_ANISO	choice	0=游戏默认,2=2x,4=4x,8=8x,16=16x	0	platform:mac&gfxapi:nvn	Game	纹理过滤	斜视角看地面和墙壁更锐利。Mac 上 16 倍几乎无损耗。
++DM_LANG	choice	languages	build:DM_LANG	languages>1	Game	游戏语言		level=basic
++DM_FULLSCREEN	choice	0=窗口,1=全屏	0	platform:mac	Game	显示模式		level=basic
++DM_PAUSE_ON_FOCUS_LOSS	toggle	-	0	platform:mac	Game	窗口失焦时暂停	窗口重新激活前暂停游戏、画面和声音。
++DM_VIEWPORT_CUSTOM	toggle	-	0	platform:ios	Game	自定义视口	缩放并移动横屏画面，同时保持画面比例、触控按钮位置不变。
++DM_VIEWPORT_SCALE	range	0.60:1.00:0.05	1.00	platform:ios	Game	画面大小	相对于「适配」大小，横屏下生效。	needs=DM_VIEWPORT_CUSTOM=1
++DM_VIEWPORT_X	range	-1.00:1.00:0.25	0	platform:ios	Game	水平位置	负值左移，正值右移。	needs=DM_VIEWPORT_CUSTOM=1
++DM_VIEWPORT_Y	range	-1.00:1.00:0.25	0	platform:ios	Game	垂直位置	负值上移，正值下移。	needs=DM_VIEWPORT_CUSTOM=1
++DM_ROTATION	choice	auto=自动,landscape=横屏,portrait=竖屏	auto	platform:ios	Game	屏幕方向
++DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	帧率显示
++DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	触感反馈
++DM_MENU_BUTTON	choice	dim=变暗,fade=自动隐藏,off=关闭	dim	platform:ios	Controls	菜单按钮
++DM_RUMBLE	toggle	-	1	always	Controls	游戏震动		level=basic
++DM_RUMBLE_GAIN	range	0:16:0.5	1.0	always	Controls	震动强度		needs=DM_RUMBLE=1
++DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	震动下限
++DM_PAD_PRESS_TO_JOIN	toggle	-	0	always	Controls	按键加入
++DM_PAD_LETTERS	toggle	-	0	always	Controls	按键按字母
++DM_KBD_PLAYER	choice	default=共享,separate=独立,each=每键盘	default	platform:mac	Controls	键盘模式	共享：所有键盘和第一个手柄作为同一个玩家。独立：所有键盘共用一个独立玩家，首次按映射键时加入。每键盘：每个物理键盘在首次按映射键时各自成为一个玩家。可与「按键加入」配合安排键盘和手柄的玩家顺序。「每键盘」需要 macOS 输入监控权限（重启 app 后生效，授权前按「独立」处理）。
++DM_PAD_BACKGROUND	toggle	-	0	platform:mac	Controls	后台手柄	其他窗口在前台时手柄仍可操作游戏；键盘和鼠标仍然停止响应。
++DM_STICK_DEADZONE_L	choice	default=默认,0=关闭,5=5%,10=10%,15=15%,20=20%,25=25%,30=30%,40=40%,50=50%	default	always	Controls	左摇杆死区
++DM_STICK_DEADZONE_R	choice	default=默认,0=关闭,5=5%,10=10%,15=15%,20=20%,25=25%,30=30%,40=40%,50=50%	default	always	Controls	右摇杆死区
++DM_SW2	toggle	-	0	always	Controls	Switch 2 手柄	通过蓝牙连接 Joy-Con 2 和 Pro 手柄 2：游戏中长按 Sync 配对（iPhone/iPad 上每次启动后都要做一次）。系统只会请求一次蓝牙权限。
++DM_NETWORK	toggle	lan/off	0	always	Controls	局域网联机	在同一 Wi-Fi 下寻找其他玩家。有线网络请填写对方地址。开启时系统会请求本地网络权限。如果有人没出现，添加对方地址。	level=basic
++DM_MIC	toggle	-	0	mac-mic	Controls	麦克风	允许游戏使用麦克风。启用后启动时会请求权限。	level=basic
++DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	麦克风增益		needs=DM_MIC=1
++DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,1.6=MacBook (16:10)?platform:mac,1.43=iPhone Duo screen (1.43:1),0=16:9 (Switch)	auto|0	fixups:SCREEN_ASPECT	Game	画面形状	更高的画面形状需要渲染更多像素，可能增加 GPU 时间和发热。
++DM_PRESENT_SNAP	toggle	-	DM_GAME_PRESENT_SNAP	gfxapi:nvn	Performance	帧缓冲	最多多一帧显示延迟。
++DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 管线	保留管线归档;占用更多内存。
++DM_PSO_PREBUILD	toggle	-	1	gfxapi:nvn	Performance	管线预编译	首次启动要等几分钟，只等一次。	needs=DM_PSO_MTL4=1
++DM_PSO_WARM_MAX	choice	0=No limit,3000=3000,6000=6000,12000=12000,20000=20000,30000=30000	0	gfxapi:nvn	Performance	启动着色器上限	限制首帧之前预编译多少个着色器（设备自己的列表优先，即使选「不限制」，内存上限也会提前中止预热）。数值越低启动越快越省内存，但游戏中会补编译更多。
++DM_NVN_ENC_THREAD	toggle	-	1	gfxapi:nvn	Performance	编码线程
++DM_FPS_HOLD	toggle	on/off	DM_GAME_FPS_HOLD	DM_GAME_FPS_TARGET!=0	Performance	掉帧时保持画面
++DM_METAL_HUD	toggle	-	0	always	Performance	性能面板
+diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
+index b15849e..1726907 100644
+--- a/dm/ios/Sources/GameMenu.swift
++++ b/dm/ios/Sources/GameMenu.swift
+@@ -12,12 +12,12 @@ enum GameMenuText: Int, CaseIterable {
+ 
+     var english: String {
+         switch self {
+-        case .moreSettings: return "More settings on the start screen"
+-        case .controllerLayout: return "Controller layout"
+-        case .tap: return "Tap"
+-        case .fixedSetting: return "Set in env.txt"
+-        case .screenshot: return "Take Screenshot"
+-        case .touchControls: return "Touch controls"
++        case .moreSettings: return "更多设置在启动页"
++        case .controllerLayout: return "手柄布局"
++        case .tap: return "点击"
++        case .fixedSetting: return "由 env.txt 设置"
++        case .screenshot: return "截图"
++        case .touchControls: return "触控按钮"
+         }
+     }
+ 
+@@ -80,15 +80,15 @@ private func touchControlsMenu() -> UIMenu {
+     let scales = [80, 100, 120].map { pct in
+         UIAction(title: "\(pct)%", state: curScale == pct ? .on : .off) { _ in dm_pad_scale_set(Int32(pct)) }
+     }
+-    let size = UIMenu(title: "Size", options: .singleSelection, children: scales)
++    let size = UIMenu(title: "大小", options: .singleSelection, children: scales)
+     let curOpacity = dm_pad_opacity()
+     let opacities = [25, 50, 75, 100].map { pct in
+         UIAction(title: "\(pct)%", state: curOpacity == pct ? .on : .off) { _ in dm_pad_opacity_set(Int32(pct)) }
+     }
+-    let opacity = UIMenu(title: "Opacity", options: .singleSelection, children: opacities)
++    let opacity = UIMenu(title: "不透明度", options: .singleSelection, children: opacities)
+     let swapOn = dm_pad_swap_face()
+-    let swap = UIAction(title: "Swap A/B and X/Y", state: swapOn ? .on : .off) { _ in dm_pad_swap_face_set(!swapOn) }
+-    let toggles = [(Int32(0), "Left stick"), (Int32(1), "D-pad"), (Int32(2), "Right stick"), (Int32(3), "L3 / R3")].map { id, title in
++    let swap = UIAction(title: "交换 A/B 和 X/Y", state: swapOn ? .on : .off) { _ in dm_pad_swap_face_set(!swapOn) }
++    let toggles = [(Int32(0), "左摇杆"), (Int32(1), "十字键"), (Int32(2), "右摇杆"), (Int32(3), "L3 / R3")].map { id, title in
+         let on = dm_pad_control_shown(id)
+         return UIAction(title: title, state: on ? .on : .off) { _ in dm_pad_control_set(id, !on) }
+     }
+@@ -98,7 +98,7 @@ private func touchControlsMenu() -> UIMenu {
+     ]
+     if dm_pad_custom_changed() {
+         groups.append(UIMenu(options: .displayInline, children: [
+-            UIAction(title: "Reset", attributes: .destructive) { _ in dm_pad_custom_reset() }
++            UIAction(title: "重置", attributes: .destructive) { _ in dm_pad_custom_reset() }
+         ]))
+     }
+     return UIMenu(title: GameMenuText.touchControls.text, children: groups)
+diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
+index 513914b..0939e7e 100644
+--- a/dm/ios/Sources/Launcher.swift
++++ b/dm/ios/Sources/Launcher.swift
+@@ -24,8 +24,8 @@ private struct IOSCloudSavesRow: View {
+         HStack(spacing: 12) {
+             RowLabel(icon: "icloud", changed: !folder.isEmpty, changedHelp: "Cloud saves enabled") {
+                 HStack(spacing: 6) {
+-                    Text("Cloud saves")
+-                    InfoButton(title: "Cloud saves",
++                    Text("云存档")
++                    InfoButton(title: "云存档",
+                                text: "Choose a folder in iCloud Drive, and the same one in the Mac app's Cloud saves. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in save-backups.")
+                 }
+                 if !folder.isEmpty {
+@@ -38,11 +38,11 @@ private struct IOSCloudSavesRow: View {
+             }
+             Spacer(minLength: 8)
+             if folder.isEmpty {
+-                Button("Choose Folder…", action: choose).disabled(checking)
++                Button("选择文件夹…", action: choose).disabled(checking)
+             } else {
+                 Menu("Change…") {
+-                    Button("Choose Another Folder…", action: choose)
+-                    Button("Turn Off Cloud Saves", role: .destructive, action: clear)
++                    Button("选择其他文件夹…", action: choose)
++                    Button("关闭云存档", role: .destructive, action: clear)
+                 }
+                 .disabled(checking)
+                 .fixedSize()
+@@ -118,18 +118,18 @@ private struct LauncherView: View {
+         .confirmationDialog(SaveSyncReport.chooseTitle, isPresented: isAsking(.choose), titleVisibility: .visible, presenting: report) { r in
+             Button(r.localLabel(here: "iPhone")) { go(r.localChoice) }
+             Button(r.cloudLabel) { go(r.cloudChoice) }
+-            Button("Cancel", role: .cancel) {}
++            Button("取消", role: .cancel) {}
+         } message: { r in Text(r.chooseMessage(here: "iPhone")) }
+         .confirmationDialog(SaveSyncReport.unreadableTitle, isPresented: isAsking(.unreadable), titleVisibility: .visible, presenting: report) { r in
+-            Button("Play This iPhone's Save") { go("offline") }   // the mount does not wait for the cloud again
+-            Button("Try Again") { DispatchQueue.main.async { start() } }
+-            Button("Cancel", role: .cancel) {}
++            Button("用本机存档") { go("offline") }   // the mount does not wait for the cloud again
++            Button("重试") { DispatchQueue.main.async { start() } }
++            Button("取消", role: .cancel) {}
+         } message: { r in Text(r.unreadableMessage(here: "iPhone")) }
+         .confirmationDialog(SaveSyncReport.missingTitle, isPresented: isAsking(.missing), titleVisibility: .visible, presenting: report) { r in
+-            Button("Try Again") { DispatchQueue.main.async { start() } }
+-            Button("Play Without Sending") { go("offline") }   // this iPhone's save, not sent: the next start compares again
++            Button("重试") { DispatchQueue.main.async { start() } }
++            Button("不发送，直接开始") { go("offline") }   // this iPhone's save, not sent: the next start compares again
+             Button(r.sendLabel(here: "iPhone"), role: .destructive) { go(r.localChoice) }   // local:none
+-            Button("Cancel", role: .cancel) {}
++            Button("取消", role: .cancel) {}
+         } message: { r in Text(r.missingMessage(here: "iPhone")) }
+         .task {
+             while !Task.isCancelled {
+@@ -204,7 +204,7 @@ private struct LauncherView: View {
+                 }
+                 Box {
+                     HStack(spacing: 12) {
+-                        RowLabel(icon: "memorychip") { Text("Memory available") }
++                        RowLabel(icon: "memorychip") { Text("可用内存") }
+                         Spacer(minLength: 8)
+                         Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory))
+                             .monospacedDigit().foregroundStyle(.secondary)
+@@ -220,10 +220,10 @@ private struct LauncherView: View {
+         VStack(spacing: 0) {
+             HStack(spacing: 10) {
+                 Button(action: closeAdvanced) {
+-                    Label("Back", systemImage: "chevron.left")
++                    Label("返回", systemImage: "chevron.left")
+                 }
+-                .accessibilityLabel("Back to game settings")
+-                Text("Advanced settings").font(.headline).lineLimit(1)
++                .accessibilityLabel("返回游戏设置")
++                Text("高级设置").font(.headline).lineLimit(1)
+                 Spacer(minLength: 8)
+             }
+             .padding(.horizontal, 16).padding(.vertical, 12)
+@@ -238,13 +238,13 @@ private struct LauncherView: View {
+ 
+     @ViewBuilder var playButton: some View {
+         let button = Button(action: start) {
+-            Label("Play", systemImage: "play.fill").font(.system(.title3, design: .rounded).weight(.semibold)).frame(maxWidth: 220)
++            Label("开始游戏", systemImage: "play.fill").font(.system(.title3, design: .rounded).weight(.semibold)).frame(maxWidth: 220)
+         }.controlSize(.large).disabled(checking)
+         if #available(iOS 26.0, *) { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.borderedProminent) }
+         if checking {
+             VStack(spacing: 6) {
+-                HStack(spacing: 6) { ProgressView(); Text("Checking the cloud save…").font(.callout).foregroundStyle(.secondary) }
+-                Button("Play Without It") { check += 1; go("offline") }.font(.callout)
++                HStack(spacing: 6) { ProgressView(); Text("正在检查云存档…").font(.callout).foregroundStyle(.secondary) }
++                Button("不等待，直接开始") { check += 1; go("offline") }.font(.callout)
+             }
+         }
+     }
+diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
+index 86737c6..0e9d9b3 100644
+--- a/dm/ios/Sources/LauncherRow.swift
++++ b/dm/ios/Sources/LauncherRow.swift
+@@ -288,7 +288,7 @@ struct SettingLine: View, Equatable {
+                     Text(s.label).opacity(fixedBy == nil ? 1 : 0.5)
+                     if !s.note.isEmpty { InfoButton(title: s.label, text: s.note) }
+                     if changed, resets {
+-                        Button("Reset") { set(s.def) }
++                        Button("重置") { set(s.def) }
+                             #if os(macOS)
+                             .buttonStyle(.link)
+                             .help("Tested default: \(defaultLabel)")
+@@ -690,10 +690,10 @@ struct AdvancedNavRow: View {
+         Button(action: open) {
+             HStack(spacing: 10) {
+                 RowSymbol(name: "slider.horizontal.3").foregroundStyle(changed > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: 20)
+-                Text("Advanced settings")
++                Text("高级设置")
+                 Spacer(minLength: 8)
+                 if changed > 0 {
+-                    Text(changed == 1 ? "1 changed" : "\(changed) changed")
++                    Text("已修改 \(changed) 项")
+                         .foregroundStyle(.secondary)
+                         .contentTransition(.numericText(value: Double(changed)))
+                 }
+@@ -901,6 +901,17 @@ enum EnvFiles {
+     }
+ }
+ 
++/// Chinese heading for a settings section key. The keys themselves stay English ("Game", "Controls", "Performance"):
++/// the list groups and the menus compare them. Only what is shown is translated.
++func zhSection(_ s: String) -> String {
++    switch s {
++    case "Game": return "游戏"
++    case "Controls": return "操作"
++    case "Performance": return "性能"
++    default: return s
++    }
++}
++
+ /// Shared secondary Advanced settings list body: non-basic settings grouped by section, LAN peers when LAN play is on,
+ /// active Env file overrides, and Reset to Tested Defaults.
+ struct AdvancedSettingsContent: View {
+@@ -914,18 +925,18 @@ struct AdvancedSettingsContent: View {
+         VStack(alignment: .leading, spacing: 0) {
+             ForEach(Array(sections.enumerated()), id: \.element) { i, section in
+                 let rows = m.rows(in: section, basic: false)
+-                Text(section).font(.headline).padding(.leading, 10).padding(.top, i == 0 ? 4 : 24).padding(.bottom, 8)
++                Text(zhSection(section)).font(.headline).padding(.leading, 10).padding(.top, i == 0 ? 4 : 24).padding(.bottom, 8)
+                 Box {
+                     ForEach(rows) { SettingLine($0, m).equatable() }
+                     if peersInControls && section == "Controls" { LanPeersRow(m: m) }
+                 }
+             }
+             if showPeers && !peersInControls {
+-                Text("Network").font(.headline).padding(.leading, 10).padding(.top, sections.isEmpty ? 4 : 24).padding(.bottom, 8)
++                Text("网络").font(.headline).padding(.leading, 10).padding(.top, sections.isEmpty ? 4 : 24).padding(.bottom, 8)
+                 Box { LanPeersRow(m: m) }
+             }
+             if !files.isEmpty {
+-                Text(files.count == 1 ? "Env file" : "Env files").font(.headline).padding(.leading, 10).padding(.top, 24).padding(.bottom, 8)
++                Text("配置文件").font(.headline).padding(.leading, 10).padding(.top, 24).padding(.bottom, 8)
+                 ForEach(Array(files.enumerated()), id: \.offset) { i, file in
+                     Box {
+                         ForEach(file.lines, id: \.key) { line in
+@@ -955,7 +966,7 @@ struct AdvancedSettingsContent: View {
+                     .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, i == files.count - 1 ? 0 : 12)
+                 }
+             }
+-            Button("Reset to Tested Defaults") { m.reset() }
++            Button("恢复测试默认值") { m.reset() }
+                 #if os(macOS)
+                 .controlSize(.small)
+                 .help("Every setting goes back to what this game was tested with. Your choices are forgotten when you press Play.")
+diff --git a/dm/tools/nacp.py b/dm/tools/nacp.py
+index 3184709..219ee81 100644
+--- a/dm/tools/nacp.py
++++ b/dm/tools/nacp.py
+@@ -8,9 +8,9 @@ from pathlib import Path
+ 
+ # The NACP's languages in its own order (the bit order of SupportedLanguageFlag and the order of the title entries): the language code nn::oe::GetDesiredLanguage returns for each, and its name.
+ # Polish and Thai use control-data bits 16 and 17 on either console. The SDK language enum numbers them 18 and 19 (hle_sdk16.c).
+-LANGUAGES = [('en-US', 'American English'), ('en-GB', 'British English'), ('ja', 'Japanese'), ('fr', 'French'), ('de', 'German'), ('es-419', 'Latin American Spanish'), ('es', 'Spanish'), ('it', 'Italian'),
+-             ('nl', 'Dutch'), ('fr-CA', 'Canadian French'), ('pt', 'Portuguese'), ('ru', 'Russian'), ('ko', 'Korean'), ('zh-Hant', 'Traditional Chinese'), ('zh-Hans', 'Simplified Chinese'), ('pt-BR', 'Brazilian Portuguese'),
+-             ('pl', 'Polish'), ('th', 'Thai')]
++LANGUAGES = [('en-US', '英语（美国）'), ('en-GB', '英语（英国）'), ('ja', '日语'), ('fr', '法语'), ('de', '德语'), ('es-419', '西班牙语（拉美）'), ('es', '西班牙语'), ('it', '意大利语'),
++             ('nl', '荷兰语'), ('fr-CA', '法语（加拿大）'), ('pt', '葡萄牙语'), ('ru', '俄语'), ('ko', '朝鲜语'), ('zh-Hant', '繁体中文'), ('zh-Hans', '简体中文'), ('pt-BR', '葡萄牙语（巴西）'),
++             ('pl', '波兰语'), ('th', '泰语')]
+ 
+ 
+ def name(path):

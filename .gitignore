@@ -1,0 +1,23 @@
+# 用户自己的东西，绝不入库
+cert/
+keys/
+games/
+*.p12
+*.mobileprovision
+prod.keys
+dev.keys
+title.keys
+
+# 游戏文件与产物
+*.nsp
+*.nsz
+*.xci
+*.xcz
+*.nup
+*.ipa
+*.app
+*_build/
+*_survey/
+
+# macOS
+.DS_Store

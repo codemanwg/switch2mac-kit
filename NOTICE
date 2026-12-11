@@ -1,0 +1,23 @@
+switch2mac-kit
+==============
+
+本仓库只是 nxnative 的一套包装脚本（安装、构建、签名、安装到手机），
+本身不包含、也不分发任何游戏、密钥或证书。
+
+第三方作品
+----------
+
+nxnative —— https://github.com/seedds/nxnative
+    MIT License, Copyright (c) 2026 seedds
+
+    setup.sh 克隆该仓库，并应用 zh-ui.patch。该补丁修改的是 nxnative 的
+    以下文件，属于 nxnative 的衍生作品，同样以 MIT 许可分发：
+
+        dm/games/settings.tsv
+        dm/tools/nacp.py
+        dm/ios/Sources/Launcher.swift
+        dm/ios/Sources/LauncherRow.swift
+        dm/ios/Sources/GameMenu.swift
+
+    补丁内容仅限界面文字的翻译（启动页、齿轮菜单、设置项标签与说明），
+    不改变任何游戏代码、渲染或签名行为。
