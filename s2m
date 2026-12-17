@@ -22,6 +22,14 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${S2M_ROOT:-$SELF}"
 GAMES="$ROOT/games"; KEYS="$ROOT/keys"; CERT="$ROOT/cert"; SRC="$ROOT/src"
 
+# 构建和签名都只往工作区写：临时文件、shader scratch、derived data 全在 ROOT 所在的卷。
+# TMPDIR 决定了 Python tempfile、clang/swift/metal 的中间文件、resign.sh 的解包目录。
+if [ -z "${TMPDIR:-}" ] || [ "${TMPDIR#/tmp}" != "$TMPDIR" ]; then
+  export TMPDIR="$ROOT/.tmp"
+fi
+export WORK="${WORK:-$ROOT/.tmp}"
+mkdir -p "$TMPDIR" "$WORK" 2>/dev/null || true
+
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 dim()  { printf '\033[2m%s\033[0m\n' "$*"; }
 err()  { printf '\033[31m%s\033[0m\n' "$*" >&2; }
