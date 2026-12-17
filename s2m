@@ -48,6 +48,7 @@ s2m — 把 games/ 里的 Switch 游戏构建成 Mac app 或 iPhone IPA，并可
   s2m build <游戏>            构建 iPhone IPA（需要 cert/ 里的证书）
   s2m build <游戏> --mac      构建 Mac app
   s2m build <游戏> --free     免费 Apple ID 签名（7 天，不需要 cert/）
+  s2m install <游戏> --name "中文名"   主屏幕上的 app 名字（默认取游戏 NACP 的英文名）
   s2m install <游戏>          签名并安装已构建的 IPA
   s2m install <游戏> --free   免费签名 + 构建 + 安装（同 build --free）
   s2m run <游戏>              构建 + 签名 + 安装 + 启动
@@ -209,13 +210,14 @@ PY
   return $bad
 }
 
-build_game() {  # <game dir> <mac|ios>
-  local gdir="$1" plat="$2"
+build_game() {  # <game dir> <mac|ios> [app name]
+  local gdir="$1" plat="$2" appname="${3:-}"
   need_src || return 1
   need_keys || return 1
   local name; name="$(basename "$gdir")"
   local args=(../games/"$name" -k ../keys/prod.keys)
   [ "$plat" = mac ] && args+=(--platform mac-app)
+  [ -n "$appname" ] && args+=(--app-name "$appname")
   bold "▶ 构建 $name → $([ "$plat" = mac ] && echo 'Mac app' || echo 'iPhone IPA')"
   dim "  （首次 15–60 分钟；同一份文件再次构建会复用缓存）"
   ( cd "$SRC" && python3 -u scripts/build_ipa_from_nsp.py "${args[@]}" )
@@ -275,8 +277,8 @@ pick_device() {
   printf '%s\n' "${list[$((pick - 1))]}"
 }
 
-sign_install() {  # <game dir> [udid]
-  local gdir="$1" udid="${2:-}"
+sign_install() {  # <game dir> [udid] [app name]
+  local gdir="$1" udid="${2:-}" appname="${3:-}"
   need_cert || return 1
   local ipa; ipa="$(newest_ipa "$gdir")"
   [ -n "$ipa" ] || { err "这个游戏还没有 IPA，先跑：s2m build \"$(basename "$gdir")\""; return 1; }
@@ -302,7 +304,7 @@ sign_install() {  # <game dir> [udid]
     case "${keep:-Y}" in [Yy]*) keychain_set "$p12" "$pw" && ok "  已存入钥匙串（$KC_SERVICE）" ;; esac
   fi
   bold "▶ 签名并安装 $(basename "$ipa")"
-  "$ROOT/resign.sh" "$ipa" - "$(certs)" "$pw" "$(profiles)" "$udid"
+  "$ROOT/resign.sh" "$ipa" - "$(certs)" "$pw" "$(profiles)" "$udid" "$appname"
 }
 
 launch_game() {  # <game dir> <udid>
@@ -351,32 +353,51 @@ case "${1:-}" in
   list|ls)            cmd_list ;;
   doctor|check)       cmd_doctor ;;
   build)
-    [ $# -ge 2 ] || { err "用法: s2m build <game> [--mac|--free]"; exit 1; }
+    [ $# -ge 2 ] || { err "用法: s2m build <game> [--mac|--free] [--name 中文名]"; exit 1; }
     gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
-    case "${3:-}" in
-      --free) bold "选择目标设备"; udid="$(pick_device)" || exit 1; free_build "$gd" "$udid" ;;
-      --mac)  build_game "$gd" mac ;;
-      *)      build_game "$gd" ios ;;
-    esac ;;
+    shift 2; plat=ios; nm=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --mac)  plat=mac ;;
+        --name) nm="${2:-}"; shift ;;
+        --free) bold "选择目标设备"; udid="$(pick_device)" || exit 1; free_build "$gd" "$udid"; exit $? ;;
+        *) err "未知选项: $1"; exit 1 ;;
+      esac; shift
+    done
+    build_game "$gd" "$plat" "$nm" ;;
   install)
-    [ $# -ge 2 ] || { err "用法: s2m install <game> [--free]"; exit 1; }
+    [ $# -ge 2 ] || { err "用法: s2m install <game> [--free] [--name 中文名]"; exit 1; }
     gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
-    if [ "${3:-}" = "--free" ]; then
-      bold "选择目标设备"; udid="$(pick_device)" || exit 1
-      free_build "$gd" "$udid"
+    shift 2; nm=""; free=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --free) free=1 ;;
+        --name) nm="${2:-}"; shift ;;
+        *) err "未知选项: $1"; exit 1 ;;
+      esac; shift
+    done
+    if [ "$free" = 1 ]; then
+      bold "选择目标设备"; udid="$(pick_device)" || exit 1; free_build "$gd" "$udid"
     else
-      sign_install "$gd"
+      sign_install "$gd" "" "$nm"
     fi ;;
   run)
-    [ $# -ge 2 ] || { err "用法: s2m run <game> [--free]"; exit 1; }
+    [ $# -ge 2 ] || { err "用法: s2m run <game> [--free] [--name 中文名]"; exit 1; }
     gd="$(game_path "$2")" || { err "没有这个游戏: $2"; exit 1; }
-    if [ "${3:-}" = "--free" ]; then
-      bold "选择目标设备"; udid="$(pick_device)" || exit 1
-      free_build "$gd" "$udid"
+    shift 2; nm=""; free=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --free) free=1 ;;
+        --name) nm="${2:-}"; shift ;;
+        *) err "未知选项: $1"; exit 1 ;;
+      esac; shift
+    done
+    if [ "$free" = 1 ]; then
+      bold "选择目标设备"; udid="$(pick_device)" || exit 1; free_build "$gd" "$udid"
     else
-      build_game "$gd" ios || exit 1
+      build_game "$gd" ios "$nm" || exit 1
       bold "选择目标设备"; udid="$(pick_device)" || exit 1
-      sign_install "$gd" "$udid" && launch_game "$gd" "$udid"
+      sign_install "$gd" "$udid" "$nm" && launch_game "$gd" "$udid"
     fi ;;
   -h|--help|help) usage ;;
   *) err "未知命令: $1"; usage; exit 1 ;;

@@ -153,10 +153,18 @@ games/塞尔达-织梦岛/
 | `s2m build <游戏> --mac` | 构建 Mac app |
 | `s2m build <游戏> --free` | 免费 Apple ID 签名（7 天，无需证书） |
 | `s2m install <游戏>` | 签名 + 装到手机 |
+| `s2m install <游戏> --name "中文名"` | 主屏幕上的 app 名字（默认是游戏 NACP 里的英文名） |
 | `s2m run <游戏>` | 构建 + 签名 + 安装 + 启动 |
 | `s2m help` | 完整帮助 |
 
 `<游戏>` 可写目录名，也可写 `s2m list` 的编号。
+
+主屏幕显示的名字默认来自游戏自己的 NACP（通常英文）。改中文名：
+
+```bash
+./s2m build 八方旅人 --name "八方旅人"     # 写进 IPA，以后重装也是中文
+./s2m install 八方旅人 --name "八方旅人"   # 只改这次安装（不重建 IPA）
+```
 
 ---
 

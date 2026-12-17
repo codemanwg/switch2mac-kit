@@ -13,7 +13,7 @@ set -euo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-IPA="$1"; OUT="$2"; P12="$3"; PW="$4"; PROFILE="$5"; UDID="${6:-}"
+IPA="$1"; OUT="$2"; P12="$3"; PW="$4"; PROFILE="$5"; UDID="${6:-}"; APPNAME="${7:-}"
 
 [ -f "$IPA" ]     || { echo "no such IPA: $IPA"; exit 1; }
 [ -f "$P12" ]     || { echo "no such certificate: $P12"; exit 1; }
@@ -70,6 +70,13 @@ APP="$WORK/app/Payload/$(ls "$WORK/app/Payload" | head -1)"
 [ -d "$APP" ] || { echo "no Payload/*.app in $IPA"; exit 1; }
 
 rm -rf "$APP/_CodeSignature"
+# Optional home-screen name (7th argument). The game's own name comes from its
+# NACP and is usually English; this only changes what iOS shows under the icon.
+if [ -n "$APPNAME" ]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APPNAME" "$APP/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleName $APPNAME" "$APP/Info.plist" 2>/dev/null || true
+  echo "app name -> $APPNAME"
+fi
 # The bundle identifier is left as built. iOS checks the application-identifier
 # entitlement against the profile, not the bundle id: on-device signers do the
 # same, and keeping each game's own id lets them coexist with one certificate.
