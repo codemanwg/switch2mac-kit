@@ -24,9 +24,11 @@ GAMES="$ROOT/games"; KEYS="$ROOT/keys"; CERT="$ROOT/cert"; SRC="$ROOT/src"
 
 # 构建和签名都只往工作区写：临时文件、shader scratch、derived data 全在 ROOT 所在的卷。
 # TMPDIR 决定了 Python tempfile、clang/swift/metal 的中间文件、resign.sh 的解包目录。
-if [ -z "${TMPDIR:-}" ] || [ "${TMPDIR#/tmp}" != "$TMPDIR" ]; then
-  export TMPDIR="$ROOT/.tmp"
-fi
+# macOS 默认 TMPDIR 是 /var/folders/...（内部盘）；空、/tmp、/var/folders 都换掉
+case "${TMPDIR:-}" in
+  ""|/tmp*|/var/folders*) TMPDIR="$ROOT/.tmp" ;;
+esac
+export TMPDIR
 export WORK="${WORK:-$ROOT/.tmp}"
 mkdir -p "$TMPDIR" "$WORK" 2>/dev/null || true
 
@@ -265,7 +267,7 @@ pick_device() {
   local list=() i=0 udid name state
   while IFS=$'\t' read -r udid name state; do
     i=$((i + 1)); list+=("$udid")
-    printf '  %2d) %-14s %s  (%s)\n' "$i" "$name" "$udid" "$state"
+    printf '  %2d) %-14s %s  (%s)\n' "$i" "$name" "$udid" "$state" >&2
   done < <(devices)
   [ "$i" = 0 ] && { err "没有已连接的 iPhone（数据线连上、解锁）"; return 1; }
   [ "$i" = 1 ] && { printf '%s\n' "${list[0]}"; return 0; }

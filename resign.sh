@@ -11,6 +11,8 @@
 #        device-udid: install straight to the phone when given
 set -euo pipefail
 
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 IPA="$1"; OUT="$2"; P12="$3"; PW="$4"; PROFILE="$5"; UDID="${6:-}"
 
 [ -f "$IPA" ]     || { echo "no such IPA: $IPA"; exit 1; }
@@ -48,6 +50,13 @@ security set-key-partition-list -S apple-tool:,apple: -s -k tmp "$KC" >/dev/null
 
 TEAM=$(security cms -D -i "$PROFILE" | plutil -extract TeamIdentifier.0 raw -o - -)
 APPID=$(security cms -D -i "$PROFILE" | plutil -extract Entitlements.application-identifier raw -o - -)
+# 重装系统后可能只有旧的 WWDR 证书，缺 G3 中间证书 → 证书链不完整，codesign 会
+# 报 errSecInternalComponent。缺身份时把随仓库带来的 G3 装进登录钥匙串。
+if ! security find-identity -v -p codesigning "$KC" 2>/dev/null | grep -qE 'Apple Development|iPhone Distribution'; then
+  if [ -f "$SELF/apple-wwdr-g3.cer" ]; then
+    security import "$SELF/apple-wwdr-g3.cer" -k "$HOME/Library/Keychains/login.keychain-db" -T /usr/bin/codesign >/dev/null 2>&1 || true
+  fi
+fi
 IDENTITY=$(security find-identity -v -p codesigning "$KC" | awk -F'"' '/Apple Development|iPhone Distribution/{print $2; exit}')
 [ -n "$IDENTITY" ] || { echo "no signing identity in $P12"; exit 1; }
 echo "team=$TEAM  profile app id=$APPID"

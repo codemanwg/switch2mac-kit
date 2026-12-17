@@ -209,6 +209,7 @@ games/塞尔达-织梦岛/
 | 帧率上不去 | 游戏自己的逻辑帧率。织梦岛 / 卡比 60 fps；荒野之息在 iPhone Air 上卡 30（GPU 一帧 27 ms） |
 | 存档在哪 | app 的 `Documents/save`，删 app 就没了 |
 | 改了目录名后构建很慢 | 缓存绑定路径，`*_build` 作废 |
+| 装完内部盘少了 app 那么大 | `devicectl` 在 `~/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas/` 存一份 app 做增量安装，删掉即可 |
 | 签名时要拿 IPA 两倍空间 | 解包时要一份等大的临时空间。`/tmp` 在系统盘不够用时：`TMPDIR=/Volumes/你的盘/tmp ./resign.sh …` |
 
 ## 排错
@@ -220,6 +221,7 @@ games/塞尔达-织梦岛/
 | 现象 | 原因 |
 |---|---|
 | `unable to find utility "metal"` | Xcode 许可没接受，或 Metal Toolchain 没下载 |
+| 签名报 `errSecInternalComponent` / 0 valid identities | 缺 Apple WWDR G3 中间证书：`resign.sh` 会自动导入同目录的 `apple-wwdr-g3.cer` |
 | `xcodebuild requires Xcode` | 没做 `sudo xcode-select -s` |
 | 构建第一步就失败 | `keys/prod.keys` 缺失或不对 |
 | 日志里出现「临时 profile」 | 该游戏没有官方 profile，脚本猜了一个，大概率跑不起来 |
