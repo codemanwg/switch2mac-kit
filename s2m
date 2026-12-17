@@ -160,10 +160,31 @@ need_cert() {
   [ -n "$(profiles)" ] || { err "缺少 $CERT/*.mobileprovision"; return 1; }
 }
 need_src() {
-  [ -f "$SRC/scripts/build_ipa_from_nsp.py" ] || { err "缺少 $SRC（先跑 ./setup.sh）"; return 1; }
+  [ -f "$SRC/scripts/build_ipa_from_nsp.py" ] || { err "缺少 ${SRC}（先跑 ./setup.sh）"; return 1; }
 }
 
 # ---- actions ---------------------------------------------------------------
+
+# devicectl 会把装过的 app 在内部盘留一份增量安装缓存（大小 ≈ app 体积）。
+# 装完就删：下次同一版本再装会走全量，但内部盘不会被几十 GB 的缓存占着。
+# S2M_KEEP_INSTALL_CACHE=1 保留（想享受增量安装时用）。
+drop_install_cache() {  # <bundle id>
+  [ "${S2M_KEEP_INSTALL_CACHE:-0}" = 1 ] && return 0
+  local dir="$HOME/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas/$1"
+  [ -d "$dir" ] || return 0
+  local sz; sz="$(du -sh "$dir" 2>/dev/null | cut -f1)"
+  if rm -rf "$dir" 2>/dev/null; then
+    dim "  已清理 CoreDevice 安装缓存（${sz}）"
+  else
+    dim "  安装缓存清不掉（TCC：给终端完全磁盘访问权限，或手动删）：$dir"
+  fi
+}
+
+bundle_of_ipa() {  # <ipa>
+  unzip -p "$1" "Payload/*/Info.plist" 2>/dev/null |
+    python3 -c 'import plistlib,sys; print(plistlib.loads(sys.stdin.buffer.read()).get("CFBundleIdentifier",""))' 2>/dev/null
+}
+
 
 cmd_list() {
   local d n=0
@@ -257,6 +278,7 @@ free_build() {  # <game dir> <udid>
   xcrun devicectl device install app --device "$udid" "$app" || return 1
   local bid
   bid="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
+  drop_install_cache "$bid"
   if [ -n "$bid" ] && xcrun devicectl device process launch --device "$udid" "$bid" >/dev/null 2>&1; then
     ok "已在手机上启动"
   else
@@ -301,10 +323,11 @@ sign_install() {  # <game dir> [udid] [app name]
     read -r -s -p "证书密码: " pw; echo
     password_works "$p12" "$pw" || { err "这个密码打不开 $(basename "$p12")"; return 1; }
     read -r -p "记住到钥匙串，以后不再问？[Y/n] " keep
-    case "${keep:-Y}" in [Yy]*) keychain_set "$p12" "$pw" && ok "  已存入钥匙串（$KC_SERVICE）" ;; esac
+    case "${keep:-Y}" in [Yy]*) keychain_set "$p12" "$pw" && ok "  已存入钥匙串（${KC_SERVICE}）" ;; esac
   fi
   bold "▶ 签名并安装 $(basename "$ipa")"
-  "$ROOT/resign.sh" "$ipa" - "$(certs)" "$pw" "$(profiles)" "$udid" "$appname"
+  "$ROOT/resign.sh" "$ipa" - "$(certs)" "$pw" "$(profiles)" "$udid" "$appname" || return 1
+  drop_install_cache "$(bundle_of_ipa "$ipa")"
 }
 
 launch_game() {  # <game dir> <udid>

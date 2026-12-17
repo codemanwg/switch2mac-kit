@@ -253,7 +253,12 @@ games/塞尔达-织梦岛/
 它会被系统算进「系统数据」，看起来像磁盘莫名其妙爆了。**这跟构建无关**（构建的写入全在工作区所在的卷），
 只有安装会写这里。
 
-删掉不影响手机上的 app，只是下次安装变成全量传输：
+删掉不影响手机上的 app，只是下次安装变成全量传输。
+
+`s2m install` 装完会自动清掉这个缓存（一行提示 `已清理 CoreDevice 安装缓存（3.9G）`）。
+想保留下来做增量安装：`S2M_KEEP_INSTALL_CACHE=1 ./s2m install …`。
+
+手动清：
 
 ```bash
 rm -rf ~/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas
