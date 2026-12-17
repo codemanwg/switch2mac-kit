@@ -209,7 +209,6 @@ games/塞尔达-织梦岛/
 | 帧率上不去 | 游戏自己的逻辑帧率。织梦岛 / 卡比 60 fps；荒野之息在 iPhone Air 上卡 30（GPU 一帧 27 ms） |
 | 存档在哪 | app 的 `Documents/save`，删 app 就没了 |
 | 改了目录名后构建很慢 | 缓存绑定路径，`*_build` 作废 |
-| 装完内部盘少了 app 那么大 | `devicectl` 在 `~/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas/` 存一份 app 做增量安装，删掉即可 |
 | 签名时要拿 IPA 两倍空间 | 解包时要一份等大的临时空间。`/tmp` 在系统盘不够用时：`TMPDIR=/Volumes/你的盘/tmp ./resign.sh …` |
 
 ## 排错
@@ -232,6 +231,25 @@ games/塞尔达-织梦岛/
 | 进游戏退回桌面 | 看 app 的 `Documents/log.txt` |
 
 日志位置：构建在 `<游戏>/<TITLEID>_build/logs/`，运行在设备上 app 容器的 `Documents/log.txt`。
+
+### 装完 app 内部盘变小了？那是 CoreDevice 的安装缓存
+
+`devicectl install` 会把整个 app 在内部盘留一份，用于下次同一 bundle id 的增量安装：
+
+```
+~/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/
+    Library/Caches/AppInstallationBinaryDeltas/<bundle id>/
+```
+
+每个装过的 app 一份，大小 ≈ app 本身体积。荒野之息 18GB 装一次，这里就多 18GB；
+它会被系统算进「系统数据」，看起来像磁盘莫名其妙爆了。**这跟构建无关**（构建的写入全在工作区所在的卷），
+只有安装会写这里。
+
+删掉不影响手机上的 app，只是下次安装变成全量传输：
+
+```bash
+rm -rf ~/Library/Containers/com.apple.CoreDevice.CoreDeviceService/Data/Library/Caches/AppInstallationBinaryDeltas
+```
 
 ---
 
